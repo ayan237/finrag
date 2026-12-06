@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinRAG: SEBI Regulations Assistant</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e4e4df; --accent:#1f5eff; --warn:#a15c00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141413; --card:#1f1f1d; --ink:#ececea; --muted:#9a9a94; --line:#33332f; --accent:#7aa2ff; --warn:#e0a050; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.55 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:12px; }
+  header h1 { font-size:17px; margin:0; } header span { color:var(--muted); font-size:13px; }
+  header a { margin-left:auto; color:var(--accent); font-size:13px; text-decoration:none; cursor:pointer; }
+  main { max-width:860px; margin:0 auto; padding:16px 20px 140px; }
+  .msg { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+  .q { font-weight:600; background:transparent; border:none; padding:4px 2px; }
+  .a { white-space:pre-wrap; }
+  .cite { display:inline-block; font-size:11px; font-weight:600; color:var(--accent); border:1px solid var(--accent);
+          border-radius:4px; padding:0 4px; margin:0 1px; cursor:pointer; vertical-align:1px; }
+  .sources { margin-top:12px; border-top:1px dashed var(--line); padding-top:8px; font-size:13px; }
+  .src { margin:6px 0; } .src a { color:var(--accent); text-decoration:none; } .src small { color:var(--muted); display:block; }
+  .meta { color:var(--muted); font-size:12px; margin-top:8px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .meta button { background:none; border:1px solid var(--line); border-radius:6px; cursor:pointer; padding:2px 8px; color:var(--ink); }
+  .meta button.on { border-color:var(--accent); }
+  .abstain { color:var(--warn); }
+  details { font-size:12px; color:var(--muted); margin-top:6px; } details li { margin:2px 0; }
+  form { position:fixed; bottom:0; left:0; right:0; background:var(--bg); border-top:1px solid var(--line); padding:12px 20px; }
+  form .row { max-width:860px; margin:0 auto; display:flex; gap:8px; }
+  textarea { flex:1; resize:none; height:52px; padding:10px 12px; border-radius:8px; border:1px solid var(--line);
+             background:var(--card); color:var(--ink); font:inherit; }
+  form button { padding:0 18px; border-radius:8px; border:none; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+  form button:disabled { opacity:.5; cursor:default; }
+  .examples button { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:16px;
+                     padding:6px 12px; margin:4px; cursor:pointer; font-size:13px; }
+  .hint { color:var(--muted); font-size:13px; }
+  table.stats td { padding:3px 12px 3px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FinRAG</h1><span>Answers from SEBI master circulars and circulars, with citations</span>
+  <a id="statsLink">Stats</a>
+</header>
+<main id="chat">
+  <div class="msg">
+    <div class="hint">Ask about SEBI rules for investment advisers, research analysts, mutual funds, AIFs, REITs/InvITs,
+      listing obligations, stock brokers and more. Every claim links to the page of the official PDF it came from.
+      This is a research tool, not legal advice.</div>
+    <div class="examples" id="examples"></div>
+  </div>
+</main>
+<form id="f">
+  <div class="row">
+    <textarea id="q" placeholder="Ask a question about SEBI regulations…" maxlength="1000"></textarea>
+    <button id="send">Ask</button>
+  </div>
+</form>
+<script>
+const EXAMPLES = [
+  "What is the deposit requirement for a research analyst?",
+  "Can an investment adviser also provide distribution services to the same client?",
+  "What are the timelines for resolving investor complaints on SCORES?",
+  "What is the minimum investment by an investor in an AIF?",
+];
+const chat = document.getElementById('chat'), q = document.getElementById('q'), send = document.getElementById('send');
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+EXAMPLES.forEach(e => { const b = document.createElement('button'); b.textContent = e; b.type='button';
+  b.onclick = () => { q.value = e; ask(); }; document.getElementById('examples').appendChild(b); });
+
+function linkify(text, cites) {
+  const byN = Object.fromEntries(cites.map(c => [c.n, c]));
+  return esc(text).replace(/\[(\d+)\]/g, (m, n) => byN[n]
+    ? `<span class="cite" title="${esc(byN[n].title)} p.${byN[n].page_start}" data-url="${esc(pdfUrl(byN[n]))}">${n}</span>` : m);
+}
+const pdfUrl = c => c.url ? `${c.url}#page=${c.page_start}` : '#';
+chat.addEventListener('click', e => { if (e.target.classList.contains('cite')) window.open(e.target.dataset.url, '_blank'); });
+
+async function ask() {
+  const question = q.value.trim(); if (!question) return;
+  q.value = ''; send.disabled = true;
+  chat.insertAdjacentHTML('beforeend', `<div class="msg q">${esc(question)}</div>`);
+  const box = document.createElement('div'); box.className = 'msg';
+  box.innerHTML = '<div class="a">Searching documents…</div>'; chat.appendChild(box);
+  box.scrollIntoView({behavior:'smooth'});
+  const a = box.querySelector('.a'); let text = '', retrieved = [];
+  try {
+    const res = await fetch('/api/ask/stream', {method:'POST', headers:{'Content-Type':'application/json'},
+                                                body: JSON.stringify({question})});
+    if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    while (true) {
+      const {value, done} = await reader.read(); if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let i; while ((i = buf.indexOf('\n\n')) >= 0) {
+        const line = buf.slice(0, i).replace(/^data: /, ''); buf = buf.slice(i + 2);
+        const ev = JSON.parse(line);
+        if (ev.type === 'retrieval') { retrieved = ev.hits; a.textContent = ''; }
+        else if (ev.type === 'token') { text += ev.text; a.textContent = text; }
+        else if (ev.type === 'error') throw new Error(ev.message);
+        else if (ev.type === 'done') render(box, ev, retrieved);
+      }
+    }
+  } catch (err) { a.innerHTML = `<span class="abstain">Error: ${esc(err.message)}</span>`; }
+  send.disabled = false; q.focus();
+}
+
+function render(box, ev, retrieved) {
+  const a = box.querySelector('.a');
+  a.innerHTML = linkify(ev.answer, ev.citations);
+  if (ev.abstained) a.classList.add('abstain');
+  if (ev.citations.length) box.insertAdjacentHTML('beforeend', '<div class="sources">' + ev.citations.map(c =>
+    `<div class="src">[${c.n}] <a href="${esc(pdfUrl(c))}" target="_blank">${esc(c.title)}</a> · p.${c.page_start}${c.page_end!==c.page_start?'-'+c.page_end:''}${c.date?' · '+esc(c.date):''}
+     <small>${esc(c.section||'')}</small></div>`).join('') + '</div>');
+  const m = ev.metrics || {};
+  box.insertAdjacentHTML('beforeend', `<div class="meta">
+    <span>${m.total_ms ?? '–'} ms total · retrieval ${m.retrieval_ms ?? '–'} ms${m.prompt_tokens ? ' · ' + m.prompt_tokens + ' prompt tokens' : ''}</span>
+    ${m.pii_masked && m.pii_masked.length ? `<span>masked: ${m.pii_masked.join(', ')}</span>` : ''}
+    <button data-r="1">👍</button><button data-r="-1">👎</button></div>
+    <details><summary>Retrieved passages (${retrieved.length})</summary><ol>${retrieved.map(h =>
+      `<li>${esc(h.title)} · p.${h.page_start} · score ${h.score}<br><small>${esc(h.section||'')}</small></li>`).join('')}</ol></details>`);
+  box.querySelectorAll('.meta button').forEach(b => b.onclick = async () => {
+    box.querySelectorAll('.meta button').forEach(x => x.classList.remove('on')); b.classList.add('on');
+    await fetch('/api/feedback', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({trace_id: ev.trace_id, rating: +b.dataset.r})});
+  });
+}
+
+document.getElementById('statsLink').onclick = async () => {
+  const s = await (await fetch('/api/stats')).json();
+  chat.insertAdjacentHTML('beforeend', `<div class="msg"><b>Usage stats</b><table class="stats">
+    <tr><td>Queries</td><td>${s.queries}</td></tr>
+    <tr><td>Latency p50 / p95</td><td>${s.latency_ms.p50 ?? '–'} / ${s.latency_ms.p95 ?? '–'} ms</td></tr>
+    <tr><td>Abstain rate</td><td>${s.abstain_rate == null ? '–' : Math.round(s.abstain_rate*100)+'%'}</td></tr>
+    <tr><td>Avg prompt tokens</td><td>${Math.round(s.avg_prompt_tokens)}</td></tr>
+    <tr><td>Feedback</td><td>👍 ${s.feedback.up} · 👎 ${s.feedback.down}</td></tr></table></div>`);
+};
+document.getElementById('f').onsubmit = e => { e.preventDefault(); ask(); };
+q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# docker compose up -d qdrant                         # vector DB only
+# docker compose run --rm api uv run finrag ingest    # build the index into Qdrant
+# docker compose up -d                                # API + UI on http://localhost:8000
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.0
+    ports: ["6333:6333"]
+    volumes: ["qdrant_data:/qdrant/storage"]
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+    ports: ["8000:8000"]
+    volumes:
+      - ./data/raw:/app/data/raw:ro
+      - ./data/manifest.jsonl:/app/data/manifest.jsonl:ro
+      - ./data/traces:/app/data/traces
+      - ./data/processed:/app/data/processed
+    depends_on: [qdrant]
+
+volumes:
+  qdrant_data:

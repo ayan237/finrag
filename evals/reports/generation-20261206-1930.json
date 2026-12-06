@@ -1,0 +1,95 @@
+{
+ "summary": {
+  "n": 3,
+  "model": "openai/gpt-oss-120b",
+  "judge_model": "qwen/qwen3.8-27b",
+  "correctness": 1.0,
+  "faithfulness": 1.0,
+  "citation_accuracy": 1.0,
+  "false_abstention_rate": 0.0,
+  "abstention_accuracy": null,
+  "p50_total_ms": 7328,
+  "p95_total_ms": 19165,
+  "avg_prompt_tokens": 2398.3333333333335
+ },
+ "rows": [
+  {
+   "id": "cra-01",
+   "type": "procedure",
+   "question": "How often must a credit rating agency get a No Default Statement from an issuer, and by when does the issuer have to provide it?",
+   "answer": "- A credit rating agency must obtain a **No Default Statement (NDS) from the issuer on a monthly basis**[4].  \n- The issuer must **provide the NDS to the CRA on the first working day of the next month**[1].",
+   "abstained": false,
+   "metrics": {
+    "retrieval_ms": 2488,
+    "embed_ms": 329,
+    "search_ms": 810,
+    "rerank_ms": 1348,
+    "best_score": 3.747019052505493,
+    "pii_masked": [],
+    "injection_flag": false,
+    "ttft_ms": 3602,
+    "total_ms": 3748,
+    "prompt_tokens": 1993,
+    "completion_tokens": 249,
+    "model": "openai/gpt-oss-120b"
+   },
+   "citation_hit": true,
+   "false_abstain": false,
+   "correctness": 1,
+   "faithfulness": 1,
+   "reason": "The system answer correctly identifies the monthly frequency and the specific deadline (first working day of the next month), and both claims are directly supported by the text in cited source [1]."
+  },
+  {
+   "id": "cra-02",
+   "type": "numeric",
+   "question": "Within how many days after the half-year must CRAs send data on sharp rating actions in the investment grade category to stock exchanges and depositories?",
+   "answer": "CRAs must furnish the data on sharp rating actions in the investment\u2011grade category to stock exchanges and depositories **within\u202f15\u202fdays of the end of the half\u2011year (i.e., by 15\u202fApril for H1 and 15\u202fOctober for H2)**[1]",
+   "abstained": false,
+   "metrics": {
+    "retrieval_ms": 1412,
+    "embed_ms": 34,
+    "search_ms": 206,
+    "rerank_ms": 1171,
+    "best_score": 6.666074275970459,
+    "pii_masked": [],
+    "injection_flag": false,
+    "ttft_ms": 7180,
+    "total_ms": 7328,
+    "prompt_tokens": 2476,
+    "completion_tokens": 182,
+    "model": "openai/gpt-oss-120b"
+   },
+   "citation_hit": true,
+   "false_abstain": false,
+   "correctness": 1,
+   "faithfulness": 1,
+   "reason": "The system answer correctly identifies the 15-day deadline and the specific dates (15 April/15 October) derived from the half-year end dates provided in the source."
+  },
+  {
+   "id": "cra-03",
+   "type": "numeric",
+   "question": "What minimum experience in the financial sector must the audit firm auditing a CRA have?",
+   "answer": "The audit firm must have **a minimum experience of three years in the financial sector**[1].",
+   "abstained": false,
+   "metrics": {
+    "retrieval_ms": 1311,
+    "embed_ms": 16,
+    "search_ms": 181,
+    "rerank_ms": 1113,
+    "best_score": 7.292276859283447,
+    "pii_masked": [],
+    "injection_flag": false,
+    "ttft_ms": 19120,
+    "total_ms": 19165,
+    "prompt_tokens": 2726,
+    "completion_tokens": 105,
+    "model": "openai/gpt-oss-120b"
+   },
+   "citation_hit": true,
+   "false_abstain": false,
+   "correctness": 1,
+   "faithfulness": 1,
+   "reason": "The system answer correctly identifies the three-year minimum experience requirement and is fully supported by the cited source text."
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+data/raw/
+data/qdrant/
+data/processed/
+data/traces/
+.fastembed_cache/
+node_modules/
+.pytest_cache/
+.ruff_cache/
+.claude/
+job-research/
+*.egg-info/
