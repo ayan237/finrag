@@ -13,3 +13,4 @@ node_modules/
 .claude/
 job-research/
 *.egg-info/
+evals/reports/generation-progress.jsonl

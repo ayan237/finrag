@@ -11,3 +11,7 @@ the eval data, not in the system, verified against the source PDF text.
   "rights issue".
 - **pms-02**: the same deadlines (60 days, 6 months) are repeated in the inspection checklist on
   pp.183-184. The system cited those pages correctly; added them as valid evidence.
+
+Review of the full re-run (2026-12-07, `generation-20261207-1917`): no golden-set changes needed.
+- **mf-07**: known retrieval miss (SAI templates outrank the deadline sentence); system abstains correctly.
+- **ia-01**: answer correct; the judge gave half credit for omitting context the question didn't ask for.

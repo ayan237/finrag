@@ -28,7 +28,7 @@ The project is built around the problems that matter once RAG leaves the noteboo
 | Retrieval | Hybrid dense + BM25 with Reciprocal Rank Fusion, then a cross-encoder reranker | Legal queries mix meaning ("can an adviser also distribute products?") with exact terms ("Regulation 91F", "ZCZP"). Dense search handles the first, BM25 the second. |
 | Models | fastembed (ONNX) for `bge-small-en-v1.5`, BM25 and `ms-marco-MiniLM-L-6` | Runs on a laptop CPU, with no PyTorch or GPU; the Docker image stays small. |
 | Vector DB | Qdrant (embedded for development, a server via docker-compose) | Native sparse + dense vectors and server-side fusion. |
-| LLM | Any OpenAI-compatible endpoint (Groq Llama 3.3 70B or Gemini Flash by default) | Free tiers for development; switching provider is one `.env` change. |
+| LLM | Any OpenAI-compatible endpoint (Groq `gpt-oss-120b` or Gemini Flash by default) | Free tiers for development; switching provider is one `.env` change. |
 | Serving | FastAPI with SSE streaming, a single-file web UI | Streams tokens and shows clickable citations that open the official PDF at the cited page. |
 
 ## Evaluation
@@ -79,25 +79,32 @@ _(Run before the page-range fix below, so absolute numbers are a little lower th
 
 ### Results: generation (60 questions; answers `openai/gpt-oss-120b` via Groq, judge `qwen/qwen3.8-27b`)
 
-| Metric | First full run |
-|---|---|
-| Answer correctness (LLM judge vs reference) | **93%** |
-| Faithfulness (every claim supported by its cited source) | **100%** |
-| Citation accuracy (cites the gold page) | 93% |
-| Correct "not found" on unanswerable questions | **100%** (5/5) |
-| False "not found" on answerable questions | 4% (2/55) |
-| Avg prompt tokens | 2,522 |
+| Metric | First run | After fixes |
+|---|---|---|
+| Answer correctness (LLM judge vs reference) | 93% | **97%** |
+| Faithfulness (every claim supported by its cited source) | 100% | **100%** |
+| Citation accuracy (cites the gold page) | 93% | **98%** |
+| Correct "not found" on unanswerable questions | 100% (5/5) | **100%** (5/5) |
+| False "not found" on answerable questions | 4% (2/55) | **2%** (1/55) |
+| End-to-end latency p50 / p95 | 16 s (throttled, see below) | **2.6 s / 4.2 s** |
+| Avg prompt tokens | 2,522 | 2,541 |
 
 The judge is a different model family from the answer model, to avoid a model grading its own output. It sees the full text of every cited chunk.
 
-**Every failure was reviewed by hand** ([evals/CHANGELOG.md](evals/CHANGELOG.md)):
+**Every failure was reviewed by hand** ([evals/CHANGELOG.md](evals/CHANGELOG.md)).
+
+First run:
 - **3 were errors in my golden set, not the system.** For example, I expanded "SGC" as "Standards Governance Council"; the circular defines it as the Social Stock Exchange Governing Council, so the system was *right* to answer "not found". Another question was ambiguous between two different REIT allotment rules. These were fixed and logged.
 - **1 was a real retrieval weakness** (the bare deposit table, see finding 4), now fixed.
 - **1 is the known mf-07 retrieval miss.**
 
-**Latency lesson:** the first run reported p50 16 s, but the model alone answers in about 1.3 s. The OpenAI SDK silently retries rate-limited (429) requests with backoff, and the eval loop was hitting the free tier's 8k tokens/minute cap, so the number measured throttling, not the system. The eval now disables SDK retries and retries outside the timer, and `reasoning_effort=low` halves gpt-oss latency (0.6 s vs 1.3 s) with the same answers on spot checks.
+After fixes, two answers lost points:
+- **mf-07:** the known retrieval miss. The system answers "not found" instead of guessing, so faithfulness stays at 100%.
+- **ia-01 (half credit):** the answer (Rs 1,51,000 per annum per family) is correct. The judge marked it down for leaving out background the question didn't ask for (the earlier limit and the revision rule). This is judge strictness, not an error.
 
-**Re-run status:** the re-run after these fixes stopped after 16 questions (all correct, including the corrected sse-05) when Groq's free tier hit its daily cap of 200k tokens. That run predates checkpointing, so the full re-run starts fresh; from now on evals are checkpointed and `uv run finrag eval generation --resume` continues where a run stopped.
+**Latency lesson:** the first run reported p50 16 s, but the model alone answers in about 1.3 s. The OpenAI SDK silently retries rate-limited (429) requests with backoff, and the eval loop was hitting the free tier's 8k tokens/minute cap, so the number measured throttling, not the system. The eval now disables SDK retries and retries outside the timer, and `reasoning_effort=low` halves gpt-oss latency. The honest end-to-end p50 is now 2.6 s, of which about 1.4 s is CPU reranking, the next thing to optimise.
+
+Evals are checkpointed: if Groq's free-tier daily cap (200k tokens) stops a run, `uv run finrag eval generation --resume` continues where it stopped.
 
 ## Production features
 - **Incremental ingestion:** only new or changed files (by hash) are re-parsed and re-indexed. Chunks that changed or disappeared are pruned in one pass, and deleted files are removed from the index. Parsed output is cached. (Evals caught 584 stale table chunks once: on Windows, embedded Qdrant can fail to delete its open SQLite file, so `--recreate` now verifies the collection is empty.)
