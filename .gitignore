@@ -14,3 +14,6 @@ node_modules/
 job-research/
 *.egg-info/
 evals/reports/generation-progress.jsonl
+
+# graphify knowledge graph (local)
+graphify-out/
